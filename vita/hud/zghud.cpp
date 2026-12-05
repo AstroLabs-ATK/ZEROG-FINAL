@@ -1,3 +1,4 @@
+
 // ZERO-G HUD: a user plugin that draws FPS, CPU load and battery temperature over the game's frame.
 // Hooks _sceDisplaySetFrameBuf (SceDisplay, library 0x5ED8F994, function 0xF51523CB). Drawing happens in the game's own process,
 // into the buffer being presented, so no kernel code is involved. Only ABGR8888 frames are touched.
@@ -127,7 +128,7 @@ extern "C" int module_start(SceSize, const void *) {
   sanitize(g_cfg);
   loadConfig();
   g_res = ResTracker();
-  h_surf = taiHookFunctionImport(&r_surf, TAI_MAIN_MODULE, NID_GXM_LIB, NID_GXM_SURF, (const void *)hk_surface);   // a miss only means no render-target info
+  h_surf = taiHookFunctionImport(&r_surf, (const char *)TAI_MAIN_MODULE, NID_GXM_LIB, NID_GXM_SURF, (const void *)hk_surface);   // a miss only means no render-target info
   h_setfb = taiHookFunctionExport(&r_setfb, "SceDisplay", NID_LIB, NID_SETFB, (const void *)hk_setfb);
   return SCE_KERNEL_START_SUCCESS;
 }
