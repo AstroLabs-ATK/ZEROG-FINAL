@@ -1,0 +1,216 @@
+name: Build Vita test apps
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  b5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        run: |
+          B5=$(dirname "$(find . -path '*/vita/b5_bench/suite_o2.cpp' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$B5" = "." ] && { echo "suite_o2.cpp not found"; find . -name '*.cpp' | head -50; exit 1; }
+          ROOT=$(dirname "$(dirname "$B5")")
+          echo "B5=$B5" >> $GITHUB_ENV
+          echo "ROOT=$ROOT" >> $GITHUB_ENV
+          echo "B5=$B5 ROOT=$ROOT"
+      - name: Host compile check (no run)
+        run: |
+          g++ -std=c++17 -O2 -fsyntax-only -I$ROOT/include -I$B5 $B5/suite_o2.cpp
+      - name: Build VPK
+        run: |
+          cd $B5 && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_b5_vpk
+          path: ${{ env.B5 }}/build/zerog_b5.vpk
+  m1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        run: |
+          M1=$(dirname "$(find . -path '*/vita/m1_audio/main.cpp' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$M1" = "." ] && { echo "m1_audio/main.cpp not found"; exit 1; }
+          ROOT=$(dirname "$(dirname "$M1")")
+          echo "M1=$M1" >> $GITHUB_ENV
+          echo "ROOT=$ROOT" >> $GITHUB_ENV
+      - name: Host build and 10 s smoke run (PC stand-in, no Vita)
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -I$ROOT/include -I$M1 -pthread $M1/main.cpp $M1/platform.cpp -o /tmp/m1_pc
+          ZEROG_M1_SECONDS=10 /tmp/m1_pc && tail -3 /tmp/zerog_m1/M1_log.csv
+      - name: Build VPK
+        run: |
+          cd $M1 && cmake -S . -B build && cmake --build build --verbose
+      - name: Segment layout (diagnostic only, runs even if the build failed)
+        if: always()
+        run: |
+          echo "== program headers"; $VITASDK/bin/arm-vita-eabi-readelf -lW $M1/build/zerog_m1 || true
+          echo "== sections"; $VITASDK/bin/arm-vita-eabi-readelf -SW $M1/build/zerog_m1 || true
+          echo "== default linker script, layout lines"; $VITASDK/bin/arm-vita-eabi-ld --verbose | grep -n -i -E "SEGMENT|ALIGN *\(|PAGESIZE|SEARCH_DIR|\.data |\.text |\.rodata " || true
+          echo "== gcc link spec"; $VITASDK/bin/arm-vita-eabi-gcc -dumpspecs | grep -i -A3 "^\*link:" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_m1_vpk
+          path: ${{ env.M1 }}/build/zerog_m1.vpk
+
+  fx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        run: |
+          FX=$(dirname "$(find . -path '*/vita/fx/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$FX" = "." ] && { echo "vita/fx not found"; exit 1; }
+          echo "FX=$FX" >> $GITHUB_ENV
+          echo "ROOT=$(dirname "$(dirname "$FX")")" >> $GITHUB_ENV
+      - name: PC tests (effects chain, port routing, settings model)
+        run: |
+          apt-get update -qq && apt-get install -y -qq make g++ >/dev/null 2>&1 || true
+          cd $ROOT && make test 2>&1 | tail -5
+      - name: Build kernel mailbox, audio plugin, settings VPK, boot plugin
+        run: |
+          cd $FX && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_fx
+          path: |
+            ${{ env.FX }}/build/zerog_fx.vpk
+            ${{ env.FX }}/build/zgfx_kernel.skprx
+            ${{ env.FX }}/build/zgfx_audio.suprx
+            ${{ env.FX }}/build/zgfx_boot.suprx
+
+  fx_qmr:
+    # Separate so a problem with the third-party QuickMenuReborn stubs cannot block the rest.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        run: |
+          FX=$(dirname "$(find . -path '*/vita/fx/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          echo "FX=$FX" >> $GITHUB_ENV
+      - name: Fetch QuickMenuReborn at the reviewed commit (headers + export list only; its binary is not built here)
+        run: |
+          git clone https://github.com/Ibrahim778/QuickMenuReborn /tmp/qmr
+          cd /tmp/qmr && git checkout a3e067e
+          vita-libs-gen QuickMenuReborn.yml /tmp/qmr_stubs
+          make -C /tmp/qmr_stubs
+          ls /tmp/qmr_stubs/*.a
+          cp /tmp/qmr_stubs/*.a $VITASDK/arm-vita-eabi/lib/
+      - name: Build the quick-menu widget plugin
+        run: |
+          cd $FX && cmake -S . -B buildq -DZGFX_BUILD_QMR=ON -DZGFX_QMR_DIR=/tmp/qmr/src && cmake --build buildq --target zgfx_qmr --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_fx_qmr
+          path: ${{ env.FX }}/buildq/zgfx_qmr.suprx
+
+  hud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        run: |
+          H=$(dirname "$(find . -path '*/vita/hud/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$H" = "." ] && { echo "vita/hud not found"; exit 1; }
+          echo "H=$H" >> $GITHUB_ENV
+      - name: Build HUD plugin and settings VPK
+        run: cd $H && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_hud
+          path: |
+            ${{ env.H }}/build/zerog_hud.vpk
+            ${{ env.H }}/build/zghud.suprx
+
+  space:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        run: |
+          S=$(dirname "$(find . -path '*/vita/space/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$S" = "." ] && { echo "vita/space not found"; exit 1; }
+          echo "S=$S" >> $GITHUB_ENV
+      - name: Build launcher VPK
+        run: cd $S && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_space_vpk
+          path: ${{ env.S }}/build/zerog_space.vpk
+
+  player:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        run: |
+          P=$(dirname "$(find . -path '*/vita/player/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$P" = "." ] && { echo "vita/player not found"; exit 1; }
+          echo "P=$P" >> $GITHUB_ENV
+      - name: Build player VPK
+        run: cd $P && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_player_vpk
+          path: ${{ env.P }}/build/zerog_player.vpk
+
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        run: |
+          P=$(dirname "$(find . -path '*/vita/perf/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$P" = "." ] && { echo "vita/perf not found"; exit 1; }
+          echo "P=$P" >> $GITHUB_ENV
+      - name: Build perf VPK
+        run: cd $P && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_perf_vpk
+          path: ${{ env.P }}/build/zerog_perf.vpk
+
+  vitacontrol_pro3:
+    # Builds Hydr8gon/VitaControl at a pinned commit with our 8BitDo Pro 3 patch. Not the project's own rolling release.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch VitaControl at the pinned commit
+        run: |
+          git clone https://github.com/Hydr8gon/VitaControl /tmp/vc
+          cd /tmp/vc && git checkout 791a80bc21574f8265153998b4777343b0efd1c6
+          test "$(git rev-parse HEAD)" = 791a80bc21574f8265153998b4777343b0efd1c6
+      - name: Apply patch
+        run: |
+          D=$(dirname "$(find "$GITHUB_WORKSPACE" -name vitacontrol_pro3.patch | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          cd /tmp/vc && git apply --check "$D/vitacontrol_pro3.patch" && git apply "$D/vitacontrol_pro3.patch"
+          git apply --check "$D/vitacontrol_bootguard.patch" && git apply "$D/vitacontrol_bootguard.patch"
+      - name: Build
+        run: |
+          cd /tmp/vc && cmake -S . -B build && cmake --build build --verbose
+          sha256sum build/vitacontrol.skprx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vitacontrol_pro3_skprx
+          path: /tmp/vc/build/vitacontrol.skprx
