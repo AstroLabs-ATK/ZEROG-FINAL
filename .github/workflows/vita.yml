@@ -230,6 +230,103 @@ jobs:
           name: zerog_perf_vpk
           path: ${{ env.P }}/build/zerog_perf.vpk
 
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge uploaded zerog_part folders into the repo root (does nothing if there are none)
+        run: |
+          for d in zerog_part*; do
+            if [ -d "$d" ]; then cp -r "$d"/. . && echo "merged $d"; fi
+          done
+      - name: Locate project
+        run: |
+          SPD=$(dirname "$(find . -path '*/vita/speed/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$SPD" = "." ] && { echo "vita/speed not found"; exit 1; }
+          echo "SPD=$SPD" >> $GITHUB_ENV
+      - name: Build Speedcheck VPK
+        run: cd $SPD && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_speed
+          path: |
+            ${{ env.SPD }}/build/zerog_speed.vpk
+
+  doctor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge uploaded zerog_part folders into the repo root (does nothing if there are none)
+        run: |
+          for d in zerog_part*; do
+            if [ -d "$d" ]; then cp -r "$d"/. . && echo "merged $d"; fi
+          done
+      - name: Locate project
+        run: |
+          DOC=$(dirname "$(find . -path '*/vita/doctor/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$DOC" = "." ] && { echo "vita/doctor not found"; exit 1; }
+          echo "DOC=$DOC" >> $GITHUB_ENV
+      - name: Build Boot Doctor VPK
+        run: cd $DOC && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_doctor
+          path: |
+            ${{ env.DOC }}/build/zerog_doctor.vpk
+
+  tidy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge uploaded zerog_part folders into the repo root (does nothing if there are none)
+        run: |
+          for d in zerog_part*; do
+            if [ -d "$d" ]; then cp -r "$d"/. . && echo "merged $d"; fi
+          done
+      - name: Locate project
+        run: |
+          TDY=$(dirname "$(find . -path '*/vita/tidy/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$TDY" = "." ] && { echo "vita/tidy not found"; exit 1; }
+          echo "TDY=$TDY" >> $GITHUB_ENV
+      - name: Build Storage Tidy VPK
+        run: cd $TDY && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_tidy
+          path: |
+            ${{ env.TDY }}/build/zerog_tidy.vpk
+
+  combos_probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge uploaded zerog_part folders into the repo root (does nothing if there are none)
+        run: |
+          for d in zerog_part*; do
+            if [ -d "$d" ]; then cp -r "$d"/. . && echo "merged $d"; fi
+          done
+      - name: Locate project
+        run: |
+          PRB=$(dirname "$(find . -path '*/vita/combos_probe/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$PRB" = "." ] && { echo "vita/combos_probe not found"; exit 1; }
+          echo "PRB=$PRB" >> $GITHUB_ENV
+      - name: Build Combos probe plugin and VPK
+        run: cd $PRB && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_combos_probe
+          path: |
+            ${{ env.PRB }}/build/zerog_combos_probe.vpk
+            ${{ env.PRB }}/build/zgprobe.suprx
+
   vitacontrol_pro3:
     # Builds Hydr8gon/VitaControl at a pinned commit with our 8BitDo Pro 3 patch. Not the project's own rolling release.
     runs-on: ubuntu-latest
@@ -260,3 +357,103 @@ jobs:
         with:
           name: vitacontrol_pro3_skprx
           path: /tmp/vc/build/vitacontrol.skprx
+
+  plugins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge uploaded zerog_part folders into the repo root (does nothing if there are none)
+        run: |
+          for d in zerog_part*; do
+            if [ -d "$d" ]; then cp -r "$d"/. . && echo "merged $d"; fi
+          done
+      - name: Locate project
+        run: |
+          PLG=$(dirname "$(find . -path '*/vita/plugins/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$PLG" = "." ] && { echo "vita/plugins not found"; exit 1; }
+          echo "PLG=$PLG" >> $GITHUB_ENV
+      - name: Build plugins VPK
+        run: cd $PLG && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_plugins
+          path: |
+            ${{ env.PLG }}/build/zerog_plugins.vpk
+
+
+  devtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge uploaded zerog_part folders into the repo root (does nothing if there are none)
+        run: |
+          for d in zerog_part*; do
+            if [ -d "$d" ]; then cp -r "$d"/. . && echo "merged $d"; fi
+          done
+      - name: Locate project
+        run: |
+          TST=$(dirname "$(find . -path '*/vita/devtest/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$TST" = "." ] && { echo "vita/devtest not found"; exit 1; }
+          echo "TST=$TST" >> $GITHUB_ENV
+      - name: Build devtest VPK
+        run: cd $TST && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_devtest
+          path: |
+            ${{ env.TST }}/build/zerog_devtest.vpk
+
+
+  audiochk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge uploaded zerog_part folders into the repo root (does nothing if there are none)
+        run: |
+          for d in zerog_part*; do
+            if [ -d "$d" ]; then cp -r "$d"/. . && echo "merged $d"; fi
+          done
+      - name: Locate project
+        run: |
+          AUD=$(dirname "$(find . -path '*/vita/audiochk/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$AUD" = "." ] && { echo "vita/audiochk not found"; exit 1; }
+          echo "AUD=$AUD" >> $GITHUB_ENV
+      - name: Build audiochk VPK
+        run: cd $AUD && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_audiochk
+          path: |
+            ${{ env.AUD }}/build/zerog_audiochk.vpk
+
+
+  texgen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Merge uploaded zerog_part folders into the repo root (does nothing if there are none)
+        run: |
+          for d in zerog_part*; do
+            if [ -d "$d" ]; then cp -r "$d"/. . && echo "merged $d"; fi
+          done
+      - name: Locate project
+        run: |
+          TXG=$(dirname "$(find . -path '*/vita/texgen/CMakeLists.txt' | awk '{print length($0), $0}' | sort -n | head -n1 | cut -d' ' -f2-)")
+          [ "$TXG" = "." ] && { echo "vita/texgen not found"; exit 1; }
+          echo "TXG=$TXG" >> $GITHUB_ENV
+      - name: Build texgen VPK
+        run: cd $TXG && cmake -S . -B build && cmake --build build --verbose
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zerog_texgen
+          path: |
+            ${{ env.TXG }}/build/zerog_texgen.vpk
+
